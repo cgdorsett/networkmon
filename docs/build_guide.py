@@ -51,8 +51,8 @@ s += [P("What you need", h2)] + B([
   "A machine to run the monitor from. Either a Linux VM (Ubuntu 22.04 or 24.04: 2 vCPU, 4 GB RAM, 20 GB disk), "
   "or your Windows laptop for testing (see Part 1B). It must reach the switch management IPs over TCP 443.",
   "Admin access to each switch to add one account and enable eAPI.",
-  "The two files that come with this guide: <font face='Courier'>trg_eapi_test.py</font> and "
-  "<font face='Courier'>devices.yaml</font> (also printed in the appendix).",
+  "Git, and the project repository: <font face='Courier'>https://github.com/cgdorsett/networkmon</font>. "
+  "The health-check script, the switch list template, the dashboard and this guide all come from there.",
   "The management IPs for TRG-R4-xgw1 and TRG-R4-DMZ1, which are not on the drawing."])
 
 s += [P("The switches", h2), P("From your network drawing. Confirm the two blanks and whether the cores are managed on their VLAN 908 IPs.", small)]
@@ -81,31 +81,37 @@ s += STEP(2, "Check it can reach the switches",
   C("ping -c 2 192.0.2.10\nnc -zv 192.0.2.10 443"),
   P("If ping fails, sort out routing or firewall rules first. Core1 and Core2 sit behind 198.51.100.x, so "
     "check that path in particular."))
-s += STEP(3, "Install Python and the two libraries",
-  C("sudo apt update && sudo apt install -y python3-venv\n"
-    "mkdir ~/arista-monitor && cd ~/arista-monitor\n"
+s += STEP(3, "Clone the repository and install the requirements",
+  C("sudo apt update && sudo apt install -y git python3-venv\n"
+    "git clone https://github.com/cgdorsett/networkmon.git ~/networkmon\n"
+    "cd ~/networkmon/poller\n"
     "python3 -m venv venv && . venv/bin/activate\n"
-    "pip install requests pyyaml"),
-  P("Copy <font face='Courier'>trg_eapi_test.py</font> and <font face='Courier'>devices.yaml</font> into "
-    "<font face='Courier'>~/arista-monitor</font>. Fill in the two CHANGE-ME IPs in devices.yaml."))
+    "pip install -r requirements.txt\n"
+    "cp devices.example.yaml devices.yaml"),
+  P("Edit <font face='Courier'>devices.yaml</font> and put in your real management IPs, including the two CHANGE-ME "
+    "entries. It stays on your machine: git ignores it, so your IPs are never pushed to GitHub. "
+    "Run every later command from <font face='Courier'>~/networkmon/poller</font> with the venv active."),
+  NOTE("Before each test session, run <font face='Courier'>git pull</font> in <font face='Courier'>~/networkmon</font> "
+       "to get the latest script and dashboard. Your devices.yaml is not touched by a pull."))
 
 s += [P("Part 1B. Or use your Windows laptop instead", h2),
-      P("For testing, a Windows laptop works in place of the Linux VM. Use these in place of Steps 1 to 3, and the "
+      P("For testing, a Windows laptop works in place of the Linux VM; it clones the same repository. Use these in place of Steps 1 to 3, and the "
         "Windows versions of later commands where shown. Run everything in PowerShell.")]
-s += STEP("1B", "Install Python",
-  C("winget install Python.Python.3.12"),
+s += STEP("1B", "Install Python and Git",
+  C("winget install Python.Python.3.12\nwinget install Git.Git"),
   P("Then close and reopen PowerShell. If winget is not available, install from python.org and tick "
     "<i>Add python.exe to PATH</i> during setup."))
-s += STEP("2B", "Make the folder and install the libraries",
-  P("Put <font face='Courier'>trg_eapi_test.py</font> and <font face='Courier'>devices.yaml</font> in the folder, then:"),
-  C("mkdir $HOME\\arista-monitor; cd $HOME\\arista-monitor\n"
+s += STEP("2B", "Clone the repository and install the requirements",
+  C("git clone https://github.com/cgdorsett/networkmon.git $HOME\\networkmon\n"
+    "cd $HOME\\networkmon\\poller\n"
     "py -m venv venv\n"
     ".\\venv\\Scripts\\Activate.ps1\n"
-    "pip install requests pyyaml"),
-  P("If Activate.ps1 is blocked, run <font face='Courier'>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</font> "
-    "once and try again, or skip activating and use <font face='Courier'>.\\venv\\Scripts\\python.exe</font> wherever "
-    "the commands say <font face='Courier'>py</font>. Behind a corporate proxy, add "
-    "<font face='Courier'>--proxy http://your-proxy:port</font> to the pip command."))
+    "pip install -r requirements.txt\n"
+    "Copy-Item devices.example.yaml devices.yaml"),
+  P("Edit devices.yaml with your real management IPs (Notepad is fine); git ignores it. If Activate.ps1 is blocked, run "
+    "<font face='Courier'>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</font> once and try again. Behind a "
+    "corporate proxy, add <font face='Courier'>--proxy http://your-proxy:port</font> to the pip command. Run "
+    "<font face='Courier'>git pull</font> in <font face='Courier'>$HOME\\networkmon</font> before each test session."))
 s += STEP("3B", "Check the laptop can reach the switches",
   C("Test-NetConnection 192.0.2.10 -Port 443"),
   P("This replaces ping and nc. PingSucceeded and TcpTestSucceeded should both be True once eAPI is on (Step 5). "
@@ -127,7 +133,7 @@ wt.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("LINEBELOW",(0,0),(-1,-1
    ("LEFTPADDING",(0,0),(-1,-1),3),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
 s += [KeepTogether([P("Windows versions of the later commands", step), wt]), Spacer(1,6), NOTE("Turn off sleep on the laptop for the one-hour test in Step 11, or the loop stops when the "
       "laptop sleeps. Results are saved in a <font face='Courier'>raw</font> folder inside "
-      "<font face='Courier'>arista-monitor</font>.")]
+      "<font face='Courier'>networkmon\\poller</font>.")]
 
 s += [P("Part 2. Prepare one switch: TRG-R5-OOBSW1", h2)]
 s += STEP(4, "Create a read-only monitor account",
@@ -195,6 +201,10 @@ s += STEP(12, "Test alerts without touching production links",
     "a real link-down test, use an unused port on OOBSW1 with a patch cable."))
 
 s += [P("What comes next", h2)] + B([
+  "The concept dashboard is in the repository at <font face='Courier'>dashboard/trg-network-health.html</font>; open it in "
+  "a browser. It still shows simulated data.",
+  "If the repository is made private, git will ask you to sign in to GitHub when you clone or pull: Windows opens a "
+  "browser sign-in; on Linux use a personal access token or an SSH key.",
   "Turn the test script into the poller: same commands, run every 30 seconds, results written to SQLite.",
   "Add a small Flask API that serves the latest results, and point the dashboard at it instead of the simulated data.",
   "Add email alerts that fire once when a problem starts and once when it clears, not on every poll.",
