@@ -98,9 +98,15 @@ s += [P("Part 1B. Or use your Windows laptop instead", h2),
       P("For testing, a Windows laptop works in place of the Linux VM; it clones the same repository. Use these in place of Steps 1 to 3, and the "
         "Windows versions of later commands where shown. Run everything in PowerShell.")]
 s += STEP("1B", "Install Python and Git",
-  C("winget install Python.Python.3.12\nwinget install Git.Git"),
-  P("Then close and reopen PowerShell. If winget is not available, install from python.org and tick "
-    "<i>Add python.exe to PATH</i> during setup."))
+  C("winget install -e --id Python.Python.3.12 --source winget\nwinget install -e --id Git.Git --source winget"),
+  P("Then close and reopen PowerShell, and check with <font face='Courier'>py --version</font> and "
+    "<font face='Courier'>git --version</font>. If <font face='Courier'>py</font> already shows Python 3.10 or newer, skip installing it."),
+  P("If winget says <i>Failed when searching source</i>, its package list is out of date or blocked by a proxy or "
+    "firewall. In PowerShell run as Administrator, try:"),
+  C("winget source reset --force\nwinget source update"),
+  P("If it still fails, skip winget: install Python from python.org/downloads (tick <i>Add python.exe to PATH</i> on the "
+    "first screen) and Git for Windows from git-scm.com with the default options. If those sites are blocked too, use "
+    "Python 3.12 from the Microsoft Store or ask IT to install both."))
 s += STEP("2B", "Clone the repository and install the requirements",
   C("git clone https://github.com/cgdorsett/networkmon.git $HOME\\networkmon\n"
     "cd $HOME\\networkmon\\poller\n"
