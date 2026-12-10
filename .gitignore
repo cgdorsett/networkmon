@@ -1,0 +1,15 @@
+# Real switch list and anything with credentials stay local
+poller/devices.yaml
+*.env
+.env
+
+# Script output
+poller/raw/
+raw/
+*.log
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc

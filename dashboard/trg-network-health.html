@@ -1,0 +1,255 @@
+<title>TRG Network Health</title>
+<meta name="claude:search" content="A network operations dashboard concept for an Arista switch network with simulated data. It shows switch health cards, a tiered topology map from ISP circuits through firewalls and core switches to MLAG access pairs, active alerts, a bandwidth chart and a table of every monitored link. It resembles a NOC console or a SolarWinds-style network map.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations console colleagues glance at
+   IDEA a NOC wall screen: the network drawn as it is cabled, tier by tier, coloured by health
+   PICTURE the tiered uplink map, ISPs at top to access MLAG pairs at bottom, link width = load
+   COLOUR near-black console ground (white by day), ink, green ok, amber warn, red down, blue traffic
+   TYPE IBM Plex Sans + Plex Mono for interface names
+   LAYOUT laptop: KPIs, then map 2/3 beside alerts and device detail; phone: stacked, map scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1114);--panel:light-dark(#ffffff,#181b20);--line:light-dark(#dde1e6,#2a2f37);--ink:light-dark(#15181d,#e9ecf1);--mute:light-dark(#5b6370,#9aa3b0);--ok:light-dark(#11804a,#3ccf7e);--warn:light-dark(#b26a00,#f2b233);--crit:light-dark(#c62828,#ff5a52);--in:light-dark(#1f6fe0,#4d9bff);--out:light-dark(#d9532b,#ff7a45);--node:light-dark(#f1f3f6,#20242b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;margin:0;overflow-x:clip}
+.wrap{max-width:1400px;margin:0 auto;padding-block:20px 48px;padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.92em}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:12px}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0}
+.badge{border:1px solid var(--warn);color:var(--warn);border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600}
+.upd{color:var(--mute);font-size:13px;margin-left:auto}
+.note{border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px;margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .k{font-size:13px;color:var(--mute)}.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.2;white-space:nowrap}.kpi .s{font-size:13px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.crit{color:var(--crit)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:17px;margin:0 0 2px}.sub{color:var(--mute);font-size:13px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+#map{display:block;width:100%;min-width:760px;height:auto}
+#map text{font-family:"IBM Plex Sans",sans-serif}
+.nd{cursor:grab;touch-action:none}.nd:hover rect{stroke-width:2.5}#map.drag .nd{cursor:grabbing}
+.mh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.btn{font:inherit;font-size:13px;color:var(--ink);background:var(--node);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}.btn:hover{border-color:var(--mute)}
+.side{display:grid;gap:14px;align-content:start}
+.al{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.al:first-of-type{border-top:0}.al .t{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
+.dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;font-size:14px;margin:6px 0}.dl dt{color:var(--mute)}.dl dd{margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+.card{border-top:3px solid var(--ok);cursor:pointer}.card.warn{border-top-color:var(--warn)}.card.crit{border-top-color:var(--crit)}
+.card .n{font-weight:600;color:var(--ink)}.card .m{font-size:12px;color:var(--mute);margin-bottom:6px}
+.row{display:flex;justify-content:space-between;font-size:13px;color:var(--ink)}.row span:first-child{color:var(--mute)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--ok);border-radius:3px}
+.fig{position:relative;height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-bottom:4px;flex-wrap:wrap}.leg b{display:inline-block;width:14px;height:3px;vertical-align:4px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mute);font-weight:500;font-size:13px;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:color-mix(in srgb,var(--in) 10%,transparent)}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.ub{display:inline-block;width:90px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin-right:8px;overflow:hidden}.ub i{display:block;height:100%}
+.foot{color:var(--mute);font-size:13px;margin-top:10px}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>TRG Network Health</h1><span class="badge">Demo data</span>
+  <span class="upd" id="upd">Updated --</span>
+</header>
+<div class="note">Concept only: every number here is simulated. The switches, models, IPs and links come from your TRG network drawing. Ports marked “?” weren’t readable on it. Firewalls, VeloCloud and the Kemp aren’t Arista, so they’re watched from the switch ports facing them. The demo refreshes every 5 seconds; a real poller would run every 30.</div>
+
+<section class="kpis" id="kpis"></section>
+
+<section class="main">
+  <div class="panel">
+    <div class="mh"><h2>Uplink map</h2><button class="btn" id="reset" type="button">Reset layout</button></div>
+    <p class="sub">Drag any device to move it; its links follow and your layout is saved in this browser. Click a device for detail. Line width is load, colour is the worst problem on that link, dashed lines are MLAG.</p>
+    <div class="scroll"><svg id="map" viewBox="0 0 1000 640" role="img" aria-label="TRG topology map"></svg></div>
+    <h2 style="margin-top:14px">Recent changes</h2><p class="sub">Raised and cleared, newest first.</p><div id="changes"></div>
+  </div>
+  <div class="side">
+    <div class="panel"><h2>Active alerts</h2><p class="sub">What is wrong right now, worst first.</p><div id="alerts"></div></div>
+    <div class="panel"><h2 id="dtitle">Device detail</h2><div id="detail"></div></div>
+  </div>
+</section>
+
+<section class="cards" id="cards"></section>
+
+<section class="panel" style="margin-bottom:14px">
+  <h2 id="ctitle">Bandwidth</h2>
+  <p class="sub">Pick a link in the table to chart it. Last hour, both directions.</p>
+  <div class="leg"><span><b style="background:var(--in)"></b>In (receive)</span><span><b style="background:var(--out)"></b>Out (transmit)</span><span><b style="background:var(--warn)"></b>Warning line, 70% of link</span></div>
+  <div class="fig" id="chart"><svg></svg></div>
+</section>
+
+<section class="panel">
+  <h2>Every monitored link</h2>
+  <p class="sub">Polled from the Arista end with eAPI: <span class="mono">show interfaces counters rates</span>, <span class="mono">errors</span>, <span class="mono">transceiver</span>, <span class="mono">port-channel</span>, <span class="mono">mlag interfaces</span>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Status</th><th>Switch</th><th>Interface</th><th>Neighbor</th><th>Type</th><th>Speed</th><th class="num">In</th><th class="num">Out</th><th>Utilization</th><th class="num">CRC</th></tr></thead>
+    <tbody id="links"></tbody>
+  </table></div>
+  <p class="foot">Not on the map: TRG-R5-CS1 (Lantronix console, 192.0.2.9) and Keeper (VLAN 8 on OOBSW1). They can be checked with a ping and the OOBSW1 port state.</p>
+</section>
+</div>
+
+<script>
+{
+const N=[
+ {id:'cc',l:'CrownCastle',s:'ISP · 1G · VLAN 920',x:300,y:40,k:'isp'},
+ {id:'ez',l:'Ezee Fiber',s:'ISP · 2G · VLAN 900',x:620,y:40,k:'isp'},
+ {id:'xgw1',l:'TRG-R4-xgw1',s:'7050SX3-24YC4C',x:460,y:140,k:'a',ip:'not on drawing',role:'ISP edge switch'},
+ {id:'ftd',l:'VPN-FW',s:'Cisco FTD 1250',x:110,y:260,k:'o',ip:'198.51.100.20'},
+ {id:'pa',l:'TRG-R4-edgefw1',s:'Palo Alto 1420',x:340,y:260,k:'o',ip:'192.0.2.180'},
+ {id:'dmz1',l:'TRG-R4-DMZ1',s:'7020DT-24S',x:600,y:260,k:'a',ip:'not on drawing',role:'DMZ switch'},
+ {id:'velo',l:'TRG-R4-Velo1',s:'VeloCloud',x:880,y:260,k:'o'},
+ {id:'kemp',l:'TRG-Kemp',s:'Load balancer',x:720,y:360,k:'o'},
+ {id:'core1',l:'TRG-R4-Core1',s:'7280SR3-48YC6',x:330,y:440,k:'a',ip:'198.51.100.2',role:'Core, MLAG peer'},
+ {id:'core2',l:'TRG-R4-Core2',s:'7280SR3-48YC6',x:580,y:440,k:'a',ip:'198.51.100.3',role:'Core, MLAG peer'},
+ {id:'r2',l:'TRG-R2-LANSW1',s:'7010TX-48C-F',x:85,y:590,k:'a',ip:'192.0.2.15',role:'Access'},
+ {id:'r5a',l:'TRG-R5-LANSW1',s:'7050SX3-48YC8C',x:250,y:590,k:'a',ip:'192.0.2.13',role:'Access, MLAG pair'},
+ {id:'r5b',l:'TRG-R5-LANSW2',s:'7050SX3-48YC8C',x:410,y:590,k:'a',ip:'192.0.2.14',role:'Access, MLAG pair'},
+ {id:'r6a',l:'TRG-R6-LANSW1',s:'7050CX3-32C8C',x:580,y:590,k:'a',ip:'192.0.2.11',role:'Access, MLAG pair'},
+ {id:'r6b',l:'TRG-R6-LANSW2',s:'7050CX3-32C8C',x:740,y:590,k:'a',ip:'192.0.2.12',role:'Access, MLAG pair'},
+ {id:'oob',l:'TRG-R5-OOBSW1',s:'7010TX-48C-F',x:915,y:590,k:'a',ip:'192.0.2.10',role:'Out-of-band'}];
+const byId=Object.fromEntries(N.map(n=>[n.id,n]));
+const HOME=Object.fromEntries(N.map(n=>[n.id,[n.x,n.y]]));const KEY='trg-map-layout';
+try{const sv=JSON.parse(localStorage.getItem(KEY)||'{}');for(const id in sv)if(byId[id]){byId[id].x=sv[id][0];byId[id].y=sv[id][1];}}catch(e){}
+const saveLayout=()=>{try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(N.map(n=>[n.id,[n.x,n.y]]))));}catch(e){}};
+// a = polled Arista end, b = neighbor
+const L=[
+ {a:'xgw1',ai:'Ethernet2',b:'cc',bi:'CrownCastle circuit',t:'ISP',g:1,u:.34,am:.08},
+ {a:'xgw1',ai:'Ethernet1',b:'ez',bi:'Ezee Fiber circuit',t:'ISP',g:2,u:.74,am:.06},
+ {a:'xgw1',ai:'Ethernet12',b:'pa',bi:'Eth1/22 CrownCastle',t:'Uplink',g:10,u:.034,am:.01},
+ {a:'xgw1',ai:'Ethernet13',b:'pa',bi:'Eth1/21 EzeeFiber',t:'Uplink',g:10,u:.15,am:.02},
+ {a:'xgw1',ai:'Ethernet4-5',b:'ftd',bi:'Eth1/1–1/2',t:'Uplink',g:10,u:.02,am:.01},
+ {a:'xgw1',ai:'Ethernet23-24',b:'velo',bi:'GE5–GE6',t:'Uplink',g:1,u:.12,am:.04},
+ {a:'dmz1',ai:'?',b:'pa',bi:'Eth1/11–1/12 DMZ',t:'Uplink',g:1,u:.09,am:.03},
+ {a:'dmz1',ai:'Ethernet7',b:'kemp',bi:'Eth0',t:'Server',g:1,u:.21,am:.06},
+ {a:'core1',ai:'Ethernet1',b:'pa',bi:'Eth1/17 ae5 Inside',t:'Port-channel',g:10,u:.22,am:.05},
+ {a:'core2',ai:'Ethernet1',b:'pa',bi:'Eth1/15 ae5 Inside',t:'Port-channel',g:10,u:.21,am:.05},
+ {a:'core1',ai:'Ethernet3',b:'ftd',bi:'Eth1/7 ae3',t:'Port-channel',g:10,u:.06,am:.02},
+ {a:'core2',ai:'Ethernet2',b:'ftd',bi:'Eth1/6 ae3',t:'Port-channel',g:10,u:0,am:0,down:true},
+ {a:'core1',ai:'Ethernet35',b:'pa',bi:'Eth1/1 WPM-ADMIN',t:'Mgmt',g:1,u:.02,am:.01},
+ {a:'core1',ai:'Ethernet36',b:'velo',bi:'GE2 routed',t:'Routed',g:1,u:.10,am:.03},
+ {a:'core2',ai:'Ethernet36',b:'velo',bi:'GE4 routed',t:'Routed',g:1,u:.08,am:.03},
+ {a:'core1',ai:'Peer-link',b:'core2',bi:'Peer-link',t:'MLAG',g:100,u:.05,am:.02},
+ {a:'core1',ai:'Ethernet37',b:'r2',bi:'Eth51',t:'MLAG',g:10,u:.18,am:.05},
+ {a:'core2',ai:'Ethernet37',b:'r2',bi:'Eth52',t:'MLAG',g:10,u:.17,am:.05},
+ {a:'core1',ai:'Ethernet43/1',b:'r5a',bi:'Eth53/1',t:'MLAG',g:100,u:.31,am:.06},
+ {a:'core2',ai:'Ethernet43/1',b:'r5b',bi:'Eth53/1',t:'MLAG',g:100,u:.29,am:.06,crc:61},
+ {a:'core1',ai:'Ethernet44/1',b:'r6a',bi:'Eth29/1',t:'MLAG',g:100,u:.27,am:.05},
+ {a:'core2',ai:'Ethernet44/1',b:'r6b',bi:'Eth29/1',t:'MLAG',g:100,u:.26,am:.05},
+ {a:'r5a',ai:'Peer-link',b:'r5b',bi:'Peer-link',t:'MLAG',g:100,u:.04,am:.01},
+ {a:'r6a',ai:'Peer-link',b:'r6b',bi:'Peer-link',t:'MLAG',g:100,u:.03,am:.01},
+ {a:'core1',ai:'Ethernet34',b:'oob',bi:'Eth51',t:'Mgmt',g:1,u:.01,am:.005},
+ {a:'core2',ai:'Ethernet34',b:'oob',bi:'Eth52',t:'Mgmt',g:1,u:.01,am:.005}];
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const P=120;let tick=0;
+L.forEach((l,i)=>{l.ph=rnd()*6;l.hin=[];l.hout=[];for(let k=0;k<P;k++)push(l,k-P);});
+function val(l,k){if(l.down)return [0,0];const s=Math.sin(k/14+l.ph),c=Math.cos(k/9+l.ph);const i=Math.max(0,Math.min(.99,l.u+l.am*s+.01*(rnd()-.5)));const o=Math.max(0,Math.min(.99,l.u*.82+l.am*.8*c+.01*(rnd()-.5)));return [i,o];}
+function push(l,k){const [i,o]=val(l,k);l.hin.push(i);l.hout.push(o);if(l.hin.length>P){l.hin.shift();l.hout.shift();}}
+const D={};N.filter(n=>n.k==='a').forEach(n=>{D[n.id]={cpu:6+rnd()*14,temp:30+rnd()*12,mem:38+rnd()*20,up:(20+Math.floor(rnd()*60))+'d '+Math.floor(rnd()*24)+'h',eos:'4.30.4M (sim)'};});
+D.core1.cpu=11;D.core2.cpu=9;
+const util=l=>Math.max(l.hin.at(-1),l.hout.at(-1));
+const lstat=l=>l.down?'crit':(util(l)>=.9?'crit':(util(l)>=.7||l.crc?'warn':'ok'));
+const rank={ok:0,warn:1,crit:2};
+const worst=a=>a.reduce((w,s)=>rank[s]>rank[w]?s:w,'ok');
+const nstat=id=>{const n=byId[id];let s=worst(L.filter(l=>l.a===id).map(lstat));if(n.k!=='a')s='ok';const d=D[id];if(d&&(d.cpu>80||d.temp>60))s=worst([s,'warn']);if(id==='core2')s=worst([s,'warn']);return s;};
+const fmt=b=>b>=1?b.toFixed(1)+' Gb/s':(b*1000).toFixed(0)+' Mb/s';
+const icon=s=>s==='ok'?'✓':s==='warn'?'!':'✕';
+const lbl={ok:'OK',warn:'Warning',crit:'Down'};
+const changes=[
+ ['crit','Core2 Ethernet2 (ae3 member to VPN-FW) went down','12:41'],
+ ['ok','Cleared: xgw1 Ethernet2 CrownCastle Rx light back to −6.1 dBm','12:18'],
+ ['warn','xgw1 Ethernet1 Ezee Fiber passed 70% busy','11:57'],
+ ['ok','Cleared: Core1 CPU 84% (sustained 5 min)','11:30'],
+ ['ok','MLAG core pair: active, connected, no change in 24h','—']];
+let sel=1,selNode='xgw1';
+
+function kpis(){const ar=N.filter(n=>n.k==='a').length;const ez=L[1],cc=L[0];const crc=L.reduce((s,l)=>s+(l.crc||0),0);
+ const busy=L.filter(l=>l.t==='ISP').map(l=>[l,util(l)]).sort((a,b)=>b[1]-a[1])[0];
+ const tiles=[
+  ['Switches answering',`${ar}/${ar}`,'ok','All 10 Arista switches reachable'],
+  ['ISP circuits up','2/2','ok','CrownCastle and Ezee Fiber on xgw1'],
+  ['Busiest ISP',Math.round(busy[1]*100)+'%',busy[1]>=.7?'warn':'ok',busy[0].b==='ez'?'Ezee Fiber, 2G circuit':'CrownCastle, 1G circuit'],
+  ['MLAG core pair','Active','ok','Peer connected, config consistent'],
+  ['MLAG port-channels','3/3','ok','R2, R5 and R6 all active-full'],
+  ['Firewall port-channels','3/4','crit','ae3 to VPN-FW down to 1 member'],
+  ['New CRC errors',String(crc),crc?'warn':'ok','Core2 Eth43/1 to R5-LANSW2']];
+ document.getElementById('kpis').innerHTML=tiles.map(t=>`<div class="panel kpi"><div class="k">${t[0]}</div><div class="v">${t[1]}</div><div class="s ${t[2]}"><span class="dot"></span>${t[3]}</div></div>`).join('');}
+
+function map(){const s=document.getElementById('map');const W=150,H=48;
+ const tiers=[[40,'ISPs'],[140,'Edge'],[260,'Firewall / DMZ'],[440,'Core'],[590,'Access']];
+ let h=tiers.map(t=>`<text x="4" y="${t[0]-30}" font-size="13" fill="var(--mute)">${t[1]}</text>`).join('');
+ L.forEach((l,i)=>{const A=byId[l.a],B=byId[l.b];const st=lstat(l);const col=st==='ok'?(l.t==='ISP'?'var(--in)':'var(--mute)'):`var(--${st})`;
+  const w=1.5+util(l)*7;const dash=l.t==='MLAG'?'8 5':(l.down?'3 4':'');
+  const ox=(L.filter(m=>(m.a===l.a&&m.b===l.b)).indexOf(l))*10;
+  h+=`<line x1="${A.x+ox}" y1="${A.y}" x2="${B.x+ox}" y2="${B.y}" stroke="${col}" stroke-width="${w.toFixed(1)}" stroke-dasharray="${dash}" stroke-opacity="${st==='ok'?.55:1}"/>`;
+  if(st!=='ok'){const mx=(A.x+B.x)/2+ox,my=(A.y+B.y)/2;h+=`<circle cx="${mx}" cy="${my}" r="9" fill="var(--${st})"/><text x="${mx}" y="${my+4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--panel)">${icon(st)}</text>`;}});
+ N.forEach(n=>{const st=nstat(n.id);const isp=n.k==='isp',oth=n.k==='o';
+  const stroke=n.id===selNode?'var(--in)':(st==='ok'?'var(--line)':`var(--${st})`);
+  h+=`<g class="nd" data-id="${n.id}"><rect x="${n.x-W/2}" y="${n.y-H/2}" width="${W}" height="${H}" rx="${isp?21:7}" fill="${oth||isp?'var(--panel)':'var(--node)'}" stroke="${stroke}" stroke-width="${n.id===selNode?2.5:1.5}" stroke-dasharray="${oth?'4 3':''}"/>`+
+  `<text x="${n.x}" y="${n.y-3}" text-anchor="middle" font-size="14.5" font-weight="600" fill="var(--ink)">${n.l}</text><text x="${n.x}" y="${n.y+14}" text-anchor="middle" font-size="12.5" fill="var(--mute)">${n.s}</text></g>`;});
+ s.innerHTML=h;}
+const svg=document.getElementById('map');let drag=null;
+const pt=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());};
+svg.addEventListener('pointerdown',e=>{const g=e.target.closest('.nd');if(!g)return;const n=byId[g.dataset.id];const p=pt(e);drag={n,dx:n.x-p.x,dy:n.y-p.y,sx:e.clientX,sy:e.clientY,moved:false};svg.setPointerCapture(e.pointerId);e.preventDefault();});
+svg.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<4)return;drag.moved=true;svg.classList.add('drag');const p=pt(e);drag.n.x=Math.max(75,Math.min(925,p.x+drag.dx));drag.n.y=Math.max(24,Math.min(616,p.y+drag.dy));map();});
+const end=e=>{if(!drag)return;const d=drag;drag=null;svg.classList.remove('drag');if(d.moved)saveLayout();else{selNode=d.n.id;render();}};
+svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+document.getElementById('reset').onclick=()=>{N.forEach(n=>{[n.x,n.y]=HOME[n.id];});try{localStorage.removeItem(KEY);}catch(e){}map();};
+
+function alerts(){const a=[];L.forEach(l=>{const st=lstat(l);const A=byId[l.a],B=byId[l.b];
+  if(l.down)a.push(['crit',`${A.l.replace('TRG-R4-','')} ${l.ai} to ${B.l}: down, ae3 running on 1 of 2 members`]);
+  else if(util(l)>=.7)a.push([st,`${A.l.replace('TRG-R4-','')} ${l.ai} (${B.l}): ${Math.round(util(l)*100)}% busy`]);
+  if(l.crc)a.push(['warn',`${A.l.replace('TRG-R4-','')} ${l.ai} to ${B.l}: ${l.crc} new CRC errors`]);});
+ a.sort((x,y)=>rank[y[0]]-rank[x[0]]);
+ document.getElementById('alerts').innerHTML=a.map(x=>`<div class="al"><span class="${x[0]}">${icon(x[0])}</span><span>${x[1]}</span></div>`).join('')||'<p class="sub">No active alerts.</p>';
+ document.getElementById('changes').innerHTML=changes.map(x=>`<div class="al"><span class="${x[0]}">${icon(x[0])}</span><span>${x[1]}</span><span class="t">${x[2]}</span></div>`).join('');}
+
+function detail(){const n=byId[selNode];const st=nstat(n.id);document.getElementById('dtitle').textContent=n.l;
+ const mine=L.filter(l=>l.a===n.id||l.b===n.id);
+ const lk=mine.map(l=>{const s=lstat(l);const me=l.a===n.id;const o=byId[me?l.b:l.a];return `<div class="al"><span class="${s}">${icon(s)}</span><span><span class="mono">${me?l.ai:l.bi}</span> → ${o.l}</span><span class="t">${l.down?'down':Math.round(util(l)*100)+'%'}</span></div>`;}).join('');
+ let body;
+ if(n.k==='a'){const d=D[n.id];const ml=n.id.startsWith('core')?'Active, peer connected':(n.id==='r5a'||n.id==='r5b'||n.id==='r6a'||n.id==='r6b')?'Active, peer connected':'Not an MLAG peer';
+  body=`<dl class="dl"><dt>Status</dt><dd class="${st}">${lbl[st]==='Down'?'Problem':lbl[st]}</dd><dt>Role</dt><dd>${n.role}</dd><dt>Model</dt><dd>${n.s}</dd><dt>Mgmt IP</dt><dd class="mono">${n.ip}</dd><dt>EOS</dt><dd>${d.eos}</dd><dt>CPU / memory</dt><dd>${d.cpu.toFixed(0)}% / ${d.mem.toFixed(0)}%</dd><dt>Temperature</dt><dd>${d.temp.toFixed(0)} °C</dd><dt>Fans / PSUs</dt><dd class="ok">All OK</dd><dt>MLAG</dt><dd>${ml}</dd><dt>Uptime</dt><dd>${d.up}</dd></dl>`;}
+ else if(n.k==='isp')body=`<p class="sub">ISP circuit. Watched on xgw1: link state, traffic, errors and optic light.</p>`;
+ else body=`<p class="sub">${n.s}${n.ip?' · '+n.ip:''}. Not Arista, so not logged into. Watched from the switch ports facing it:</p>`;
+ document.getElementById('detail').innerHTML=body+(lk?`<div style="margin-top:6px">${lk}</div>`:'');}
+
+function cards(){document.getElementById('cards').innerHTML=N.filter(n=>n.k==='a').map(n=>{const d=D[n.id],st=nstat(n.id);const ups=L.filter(l=>l.a===n.id||l.b===n.id);const upn=ups.filter(l=>!l.down).length;
+ const crc=L.filter(l=>l.a===n.id).reduce((s,l)=>s+(l.crc||0),0);
+ return `<div class="panel card ${st}" data-id="${n.id}"><div class="row"><span class="n">${n.l}</span><span class="${st}">${icon(st)} ${st==='ok'?'Healthy':st==='warn'?'Warning':'Problem'}</span></div><div class="m">${n.s} · ${n.ip}</div>
+ <div class="row"><span>Links up</span><span class="${upn<ups.length?'crit':''}">${upn}/${ups.length}</span></div><div class="row"><span>New CRCs</span><span class="${crc?'warn':''}">${crc}</span></div><div class="row"><span>Temp</span><span>${d.temp.toFixed(0)} °C</span></div><div class="row"><span>Uptime</span><span>${d.up}</span></div>
+ <div class="row" style="margin-top:4px"><span>CPU</span><span>${d.cpu.toFixed(0)}%</span></div><div class="bar"><i style="width:${d.cpu}%"></i></div></div>`;}).join('');
+ document.querySelectorAll('.card').forEach(c=>c.onclick=()=>{selNode=c.dataset.id;render();document.getElementById('map').scrollIntoView({behavior:'smooth',block:'center'});});}
+
+function table(){const order=L.map((l,i)=>i).sort((x,y)=>rank[lstat(L[y])]-rank[lstat(L[x])]||util(L[y])-util(L[x]));
+ document.getElementById('links').innerHTML=order.map(i=>{const l=L[i],st=lstat(l),u=util(l);const A=byId[l.a],B=byId[l.b];
+  const tx=l.down?'Down':l.crc?`${l.crc} new errors`:(u>=.7?Math.round(u*100)+'% busy':'OK');
+  return `<tr data-i="${i}" class="${i===sel?'sel':''}"><td class="${st}">${icon(st)} ${tx}</td><td>${A.l.replace('TRG-','')}</td><td class="mono">${l.ai}</td><td>${B.l.replace('TRG-','')} <span class="mono" style="color:var(--mute)">${l.bi}</span></td><td>${l.t}</td><td>${l.g}G</td><td class="num">${fmt(l.hin.at(-1)*l.g)}</td><td class="num">${fmt(l.hout.at(-1)*l.g)}</td><td><span class="ub"><i style="width:${(u*100).toFixed(0)}%;background:var(--${st==='ok'?'in':st})"></i></span>${Math.round(u*100)}%</td><td class="num ${l.crc?'warn':''}">${l.crc||0}</td></tr>`;}).join('');
+ document.querySelectorAll('#links tr').forEach(r=>r.onclick=()=>{sel=+r.dataset.i;table();chart();});}
+
+function chart(){const box=document.getElementById('chart'),s=box.querySelector('svg');const l=L[sel];const A=byId[l.a],B=byId[l.b];
+ document.getElementById('ctitle').textContent=`Bandwidth · ${A.l} ${l.ai} → ${B.l}`;
+ const W=box.clientWidth,H=box.clientHeight,ml=64,mr=16,mt=10,mb=26;const pw=W-ml-mr,ph=H-mt-mb;const g=l.g;
+ const x=k=>ml+k/(P-1)*pw,y=v=>mt+ph-v*ph;
+ let h='';for(let q=0;q<=4;q++){const v=q/4;h+=`<line x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${ml-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(v*g)}</text>`;}
+ h+=`<line x1="${ml}" x2="${W-mr}" y1="${y(.7)}" y2="${y(.7)}" stroke="var(--warn)" stroke-dasharray="5 4"/>`;
+ const now=new Date();[0,.25,.5,.75,1].forEach((f,j)=>{if(W<520&&j%2)return;const t=new Date(now-(1-f)*3600e3);h+=`<text x="${ml+f*pw}" y="${H-6}" text-anchor="${f===0?'start':f===1?'end':'middle'}" font-size="12" fill="var(--mute)">${t.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</text>`;});
+ const path=a=>a.map((v,k)=>`${k?'L':'M'}${x(k).toFixed(1)},${y(v).toFixed(1)}`).join('');
+ h+=`<path d="${path(l.hin)}" fill="none" stroke="var(--in)" stroke-width="2"/><path d="${path(l.hout)}" fill="none" stroke="var(--out)" stroke-width="2"/>`;
+ h+=`<text x="${W-mr}" y="${y(l.hin.at(-1))-8}" text-anchor="end" font-size="13" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--panel);stroke-width:4px">${l.down?'Link down':'In '+fmt(l.hin.at(-1)*g)}</text>`;
+ s.innerHTML=h;}
+
+function render(){document.getElementById('upd').textContent='Updated '+new Date().toLocaleTimeString()+' · demo refresh every 5 s';kpis();if(!drag)map();alerts();detail();cards();table();chart();}
+const ro=new ResizeObserver(chart);ro.observe(document.getElementById('chart'));
+render();
+setInterval(()=>{tick++;L.forEach(l=>push(l,tick));Object.values(D).forEach(d=>{d.cpu=Math.max(3,Math.min(60,d.cpu+(rnd()-.5)*4));d.temp=Math.max(26,Math.min(55,d.temp+(rnd()-.5)*.6));});if(rnd()<.3)L[19].crc+=Math.ceil(rnd()*4);render();},5000);
+}
+</script>

@@ -1,0 +1,16 @@
+# Example switch list for trg_eapi_test.py. IPs are placeholders.
+# Copy to devices.yaml (which git ignores) and put in your real management IPs.
+username: monitor
+verify_tls: false   # test only; set to a CA bundle path once switch certificates are trusted
+timeout: 10
+devices:
+  - {name: TRG-R4-xgw1,   host: CHANGE-ME}     # mgmt IP not on drawing
+  - {name: TRG-R4-DMZ1,   host: CHANGE-ME}     # mgmt IP not on drawing
+  - {name: TRG-R4-Core1,  host: 198.51.100.2}   # VLAN 908 IP; use the mgmt IP if different
+  - {name: TRG-R4-Core2,  host: 198.51.100.3}   # VLAN 908 IP; use the mgmt IP if different
+  - {name: TRG-R2-LANSW1, host: 192.0.2.15}
+  - {name: TRG-R5-LANSW1, host: 192.0.2.13}
+  - {name: TRG-R5-LANSW2, host: 192.0.2.14}
+  - {name: TRG-R6-LANSW1, host: 192.0.2.11}
+  - {name: TRG-R6-LANSW2, host: 192.0.2.12}
+  - {name: TRG-R5-OOBSW1, host: 192.0.2.10}
