@@ -12,8 +12,9 @@
    LAYOUT laptop: KPIs, then map 2/3 beside alerts and device detail; phone: stacked, map scrolls sideways */
 :root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1114);--panel:light-dark(#ffffff,#181b20);--line:light-dark(#dde1e6,#2a2f37);--ink:light-dark(#15181d,#e9ecf1);--mute:light-dark(#5b6370,#9aa3b0);--ok:light-dark(#11804a,#3ccf7e);--warn:light-dark(#b26a00,#f2b233);--crit:light-dark(#c62828,#ff5a52);--in:light-dark(#1f6fe0,#4d9bff);--out:light-dark(#d9532b,#ff7a45);--node:light-dark(#f1f3f6,#20242b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body[data-mode=light]{color-scheme:light}body[data-mode=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;margin:0;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;margin:0;overflow-x:clip;min-height:100vh}
 .wrap{max-width:1400px;margin:0 auto;padding-block:20px 48px;padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
 .mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.92em}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:12px}
@@ -106,7 +107,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 <script>
 {
 const TKEY='trg-theme';
-const setTheme=t=>{const r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);document.querySelectorAll('#theme button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));try{localStorage.setItem(TKEY,t);}catch(e){}};
+const setTheme=t=>{const b=document.body;if(t==='auto')b.removeAttribute('data-mode');else b.setAttribute('data-mode',t);document.querySelectorAll('#theme button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));try{localStorage.setItem(TKEY,t);}catch(e){}};
 let t0='dark';try{t0=localStorage.getItem(TKEY)||'dark';}catch(e){}
 setTheme(t0);
 document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>setTheme(b.dataset.t));
